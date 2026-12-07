@@ -2,13 +2,15 @@
 
 // ── Navbar scroll effect
 const navbar = document.getElementById('navbar');
-window.addEventListener('scroll', () => {
-  if (window.scrollY > 50) {
-    navbar.classList.add('scrolled');
-  } else {
-    navbar.classList.remove('scrolled');
-  }
-});
+if (navbar) {
+  window.addEventListener('scroll', () => {
+    if (window.scrollY > 50) {
+      navbar.classList.add('scrolled');
+    } else {
+      navbar.classList.remove('scrolled');
+    }
+  });
+}
 
 // ── Active nav link on scroll
 const sections = document.querySelectorAll('section[id]');
@@ -39,16 +41,50 @@ sections.forEach(section => sectionObserver.observe(section));
 const hamburger = document.getElementById('hamburger');
 const mobileMenu = document.getElementById('mobileMenu');
 
-hamburger.addEventListener('click', () => {
-  mobileMenu.classList.toggle('open');
-});
+if (hamburger && mobileMenu) {
+  const setMenu = (open) => {
+    mobileMenu.classList.toggle('open', open);
+    hamburger.classList.toggle('open', open);
+    hamburger.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
 
-// Close mobile menu on link click
-document.querySelectorAll('.mob-link').forEach(link => {
-  link.addEventListener('click', () => {
-    mobileMenu.classList.remove('open');
+  hamburger.setAttribute('type', 'button');
+  hamburger.setAttribute('aria-controls', 'mobileMenu');
+  hamburger.setAttribute('aria-expanded', 'false');
+  hamburger.setAttribute('aria-label', '메뉴 열기');
+
+  hamburger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setMenu(!mobileMenu.classList.contains('open'));
   });
-});
+
+  // Close mobile menu on link click
+  mobileMenu.querySelectorAll('.mob-link').forEach(link => {
+    link.addEventListener('click', () => setMenu(false));
+  });
+
+  // Close when clicking outside the menu and the button
+  document.addEventListener('click', (e) => {
+    if (!mobileMenu.classList.contains('open')) return;
+    if (mobileMenu.contains(e.target) || hamburger.contains(e.target)) return;
+    setMenu(false);
+  });
+
+  // Close on Escape
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && mobileMenu.classList.contains('open')) {
+      setMenu(false);
+      hamburger.focus();
+    }
+  });
+
+  // Close when switching back to the desktop layout
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 900 && mobileMenu.classList.contains('open')) {
+      setMenu(false);
+    }
+  });
+}
 
 // ── Scroll-reveal for sections
 const revealObserver = new IntersectionObserver((entries) => {
