@@ -59,8 +59,7 @@
     .post-table tbody td:nth-child(1) { text-align:center; font-size:12px; }
     .post-table tbody td:nth-child(3), .post-table tbody td:nth-child(4) { text-align:center; font-size:12px; }
     .post-cat-badge { display:inline-block; font-size:10px; font-weight:700; letter-spacing:.1em; color:#c9a84c; background:rgba(201,168,76,.1); padding:2px 7px; margin-right:8px; }
-    .post-title-link { font-size:15px; font-weight:500; color:#0d1b2a; cursor:pointer; transition:color .15s; }
-    .post-title-link:hover { color:#c9a84c; }
+    .post-title-link { font-size:15px; font-weight:500; color:#0d1b2a; cursor:pointer; transition:color .15s; text-decoration:none; }    .post-title-link:hover { color:#c9a84c; }
 
     /* 글 읽기 */
     .post-view-wrap { background:#fff; padding:48px; }
@@ -68,6 +67,7 @@
     .pv-title { font-family:'Cormorant Garamond',serif; font-size:2rem; font-weight:500; color:#0d1b2a; line-height:1.4; margin-bottom:12px; }
     .pv-meta { font-size:13px; color:#9ca3af; margin-bottom:32px; padding-bottom:24px; border-bottom:1px solid rgba(13,27,42,.08); }
     .pv-body { font-size:15px; line-height:2; color:#374151; margin-bottom:40px; }
+    .pv-body img { max-width:100%; height:auto; }
     .pv-back { display:inline-block; font-size:13px; color:#6b7280; cursor:pointer; border-bottom:1px solid #9ca3af; padding-bottom:2px; }
     .pv-back:hover { color:#0d1b2a; border-color:#0d1b2a; }
 
@@ -293,6 +293,15 @@
         </select>
       </div>
       <div class="mf"><label>제목</label><input type="text" id="pTitleInput" placeholder="칼럼 제목"/></div>
+      <div class="mf" id="slugField">
+        <label>고유 주소 (영문, 선택)</label>
+        <input type="text" id="pSlug" placeholder="예: burnout-recovery (비워두면 post-20.html)"/>
+        <small style="color:#9ca3af;font-size:11px;margin-top:6px;display:block;line-height:1.7">검색엔진에 노출되는 주소입니다. 영문을 권장하며, 발행된 뒤에는 바뀌지 않습니다.</small>
+      </div>
+      <div class="mf" id="slugNote" style="display:none">
+        <label>이 글의 주소</label>
+        <div id="slugNoteText" style="font-size:13px;color:#6b7280"></div>
+      </div>
       <div class="mf">
         <label>본문</label>
         <div class="editor-toolbar">
@@ -446,6 +455,7 @@
   </div>
 </footer>
 <script src="script.js"></script>
+  <script src="column-build.js"></script>
   <script>
   /* ── 설정 ── */
   const ADMIN = { id: 'admin' };
@@ -480,28 +490,37 @@
     return localCache;
   }
 
-  /* ── GitHub: 글 저장 ── */
-  async function savePosts(list) {
+  /* ── GitHub: 저장 ──
+     posts.json + 정적 HTML 19개 + sitemap.xml 을 한 번의 커밋으로 반영 */
+  function setSaveStatus(text, color) {
+    const el = document.getElementById('saveStatusMsg');
+    if (!el) return;
+    el.style.display = 'block';
+    el.style.color = color || '#6b7280';
+    el.textContent = text;
+  }
+
+  async function savePosts(list, removedFilename, message) {
     const token = getToken();
     if (!token) { openModal('tokenModal'); return false; }
     try {
-      let sha = null;
-      const infoRes = await fetch(API_URL, {
-        headers: { Authorization: `token ${token}`, Accept: 'application/vnd.github.v3+json' }
+      const bundle = ColumnBuild.buildPublishBundle(list, removedFilename);
+      await ColumnBuild.publishCommit({
+        token: token,
+        repo: GITHUB_REPO,
+        branch: GITHUB_BRANCH,
+        files: bundle.files,
+        removals: bundle.removals,
+        message: message || 'Update column posts',
+        onProgress: function (done, total, label) {
+          setSaveStatus('⏳ ' + (label || '저장 중') + ' (' + done + '/' + total + ')', '#6b7280');
+        }
       });
-      if (infoRes.ok) { const info = await infoRes.json(); sha = info.sha; }
-      const jsonStr = JSON.stringify(list, null, 2);
-      const encoded = btoa(unescape(encodeURIComponent(jsonStr)));
-      const body = { message: 'Update column posts', content: encoded, branch: GITHUB_BRANCH };
-      if (sha) body.sha = sha;
-      const putRes = await fetch(API_URL, {
-        method: 'PUT',
-        headers: { Authorization: `token ${token}`, 'Content-Type': 'application/json', Accept: 'application/vnd.github.v3+json' },
-        body: JSON.stringify(body)
-      });
-      if (!putRes.ok) { const err = await putRes.json(); alert('저장 오류: ' + (err.message || putRes.status)); return false; }
       return true;
-    } catch(e) { alert('저장 중 오류: ' + e.message); return false; }
+    } catch (e) {
+      alert('저장 중 오류: ' + e.message);
+      return false;
+    }
   }
 
   /* ── 인증 UI ── */
@@ -679,10 +698,10 @@
             + '</span>' : '';
         return '<tr>'
           + '<td>' + (total - (page-1)*PER_PAGE - i) + '</td>'
-          + '<td><span class="post-cat-badge">' + p.cat + '</span>'
-          + '<span class="post-title-link" onclick="showPost(' + p.id + ')">' + p.title + '</span>' + adminBtns + '</td>'
-          + '<td>' + p.author + '</td>'
-          + '<td style="white-space:nowrap">' + p.date + '</td>'
+          + '<td><span class="post-cat-badge">' + ColumnBuild.esc(p.cat) + '</span>'
+          + '<a class="post-title-link" href="/' + ColumnBuild.columnPath(p) + '">' + ColumnBuild.esc(p.title) + '</a>' + adminBtns + '</td>'
+          + '<td>' + ColumnBuild.esc(p.author) + '</td>'
+          + '<td style="white-space:nowrap">' + ColumnBuild.esc(p.date) + '</td>'
           + '</tr>';
       }).join('');
     }
@@ -729,13 +748,18 @@
     document.getElementById('pCat').value = p.cat;
     document.getElementById('pTitleInput').value = p.title;
     document.getElementById('richEditor').innerHTML = p.body;
+    document.getElementById('pSlug').value = '';
+    document.getElementById('slugField').style.display = 'none';
+    document.getElementById('slugNote').style.display = '';
+    document.getElementById('slugNoteText').textContent = '/column/' + ColumnBuild.filenameFor(p) + ' · 주소는 발행 후 바뀌지 않습니다.';
     openModal('writeModal');
   }
 
   async function deletePostById(id) {
     if (!isAdmin()) return;
-    if (!confirm('이 칼럼을 삭제하시겠습니까?')) return;
+    if (!confirm('이 칼럼을 삭제하시겠습니까?\n정적 페이지와 사이트맵에서도 함께 삭제됩니다.')) return;
     const posts = await getPosts();
+    const target = posts.find(x=>x.id===id);
     const updated = posts.filter(x=>x.id!==id);
 
     // 즉시 반영
@@ -744,19 +768,14 @@
     renderList();
 
     // 백그라운드 저장
-    const statusMsg = document.getElementById('saveStatusMsg');
-    statusMsg.style.display = 'block';
-    statusMsg.style.color = '#6b7280';
-    statusMsg.textContent = '⏳ 삭제 저장 중...';
-
-    const ok = await savePosts(updated);
+    setSaveStatus('⏳ 삭제 저장 중...');
+    const ok = await savePosts(updated, target ? ColumnBuild.filenameFor(target) : null,
+      target ? '칼럼 삭제: ' + target.title : 'Update column posts');
     if (ok) {
-      statusMsg.style.color = '#1a7a3a';
-      statusMsg.textContent = '✅ 삭제 완료!';
-      setTimeout(() => statusMsg.style.display = 'none', 2000);
+      setSaveStatus('✅ 삭제 완료! (약 1분 뒤 사이트에 반영)', '#1a7a3a');
+      setTimeout(() => document.getElementById('saveStatusMsg').style.display = 'none', 6000);
     } else {
-      statusMsg.style.color = '#c0392b';
-      statusMsg.textContent = '❌ 삭제 저장 실패. 새로고침 후 다시 시도해주세요.';
+      setSaveStatus('❌ 삭제 저장 실패. 새로고침 후 다시 시도해주세요.', '#c0392b');
     }
   }
 
@@ -766,6 +785,9 @@
     document.getElementById('writeTitle').textContent = '새 칼럼 작성';
     document.getElementById('pCat').value = '노동법 이슈';
     document.getElementById('pTitleInput').value = '';
+    document.getElementById('pSlug').value = '';
+    document.getElementById('slugField').style.display = '';
+    document.getElementById('slugNote').style.display = 'none';
     document.getElementById('richEditor').innerHTML = '';
     openModal('writeModal');
     setTimeout(()=>document.getElementById('richEditor').focus(),100);
@@ -775,22 +797,25 @@
     const title  = document.getElementById('pTitleInput').value.trim();
     const body   = document.getElementById('richEditor').innerHTML.trim();
     const cat    = document.getElementById('pCat').value;
+    const slug   = document.getElementById('pSlug').value.trim();
     if (!title || !body || body === '<br>') { alert('제목과 본문을 모두 입력해주세요.'); return; }
 
     const submitBtn = document.getElementById('submitPostBtn');
-    const statusMsg = document.getElementById('saveStatusMsg');
-
     const posts  = await getPosts();
     const editId = Number(document.getElementById('editId').value);
     const today  = new Date();
     const d = `${today.getFullYear()}.${String(today.getMonth()+1).padStart(2,'0')}.${String(today.getDate()).padStart(2,'0')}`;
 
+    let message = 'Update column posts';
     if (editId) {
       const idx = posts.findIndex(x=>x.id===editId);
-      if (idx > -1) posts[idx] = { ...posts[idx], cat, title, body, date: d };
+      if (idx > -1) posts[idx] = { ...posts[idx], cat, title, body, date: d };   // filename은 그대로 유지
+      message = '칼럼 수정: ' + title;
     } else {
       const newId = posts.length ? Math.max(...posts.map(x=>x.id))+1 : 1;
-      posts.push({ id:newId, cat, title, body, author:'관리자', date:d });
+      posts.push({ id:newId, cat, title, body, author:'관리자', date:d,
+                   filename: ColumnBuild.filenameFor({ id:newId, slug }) });
+      message = '칼럼 발행: ' + title;
     }
 
     // 즉시 로컬 캐시 업데이트 & 화면 반영
@@ -799,23 +824,20 @@
     await renderList();
     if (editId && currentPostId === editId) await showPost(editId);
 
-    // 백그라운드로 GitHub 저장
-    statusMsg.style.display = 'block';
-    statusMsg.style.color = '#6b7280';
-    statusMsg.textContent = '⏳ GitHub에 저장 중...';
+    // posts.json + 정적 페이지 + sitemap.xml 을 한 커밋으로 저장
+    setSaveStatus('⏳ 정적 페이지 생성 중...');
     submitBtn.disabled = true;
+    submitBtn.textContent = '저장 중...';
 
-    const ok = await savePosts(posts);
+    const ok = await savePosts(posts, null, message);
     submitBtn.textContent = '등록하기';
     submitBtn.disabled = false;
 
     if (ok) {
-      statusMsg.style.color = '#1a7a3a';
-      statusMsg.textContent = '✅ GitHub 저장 완료!';
-      setTimeout(() => statusMsg.style.display = 'none', 2000);
+      setSaveStatus('✅ 저장 완료! 정적 페이지·사이트맵까지 갱신했습니다. (약 1분 뒤 사이트에 반영)', '#1a7a3a');
+      setTimeout(() => document.getElementById('saveStatusMsg').style.display = 'none', 6000);
     } else {
-      statusMsg.style.color = '#c0392b';
-      statusMsg.textContent = '❌ GitHub 저장 실패. 새로고침 후 다시 시도해주세요.';
+      setSaveStatus('❌ 저장 실패. 새로고침 후 다시 시도해주세요.', '#c0392b');
     }
   }
 
