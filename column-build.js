@@ -15,6 +15,8 @@
   var SITE_NAME   = '노무법인 C&L';
   var AUTHOR_NAME = '이상호';
   var AUTHOR_ROLE = '공인노무사';
+  /* posts.json의 author가 이 값이면 사이트 기본 작성자(이상호 공인노무사)로 표시 */
+  var ADMIN_AUTHORS = ['관리자', 'admin', 'Admin', 'ADMIN', 'administrator'];
   var OG_FALLBACK = SITE + '/og-thumbnail.png';
   var COLUMN_DIR  = 'column';
   var SITEMAP_FILE = 'sitemap.xml';
@@ -92,6 +94,30 @@
 
   function columnPath(post) { return COLUMN_DIR + '/' + filenameFor(post); }
   function columnUrl(post)  { return SITE + '/' + columnPath(post); }
+
+  /* 글별 작성자 정보.
+     author가 '관리자'거나 비어 있으면 기존과 똑같이 사이트 기본 작성자를 쓰고,
+     '배한수 노무사'처럼 구체적 이름이면 그 이름을 메타·JSON-LD·본문 머리에 표시한다. */
+  function authorInfo(post) {
+    var raw = String((post && post.author) || '').trim();
+    if (!raw || ADMIN_AUTHORS.indexOf(raw) !== -1) {
+      return {
+        name: AUTHOR_NAME,
+        jobTitle: AUTHOR_ROLE,
+        metaAuthorHtml: AUTHOR_NAME + ' ' + AUTHOR_ROLE,
+        ogAuthor: AUTHOR_NAME,
+        bylineHtml: SITE_NAME
+      };
+    }
+    var m = /^(.+?)\s+(공인노무사|노무사|변호사|교수|연구위원)$/.exec(raw);
+    return {
+      name: m ? m[1] : raw,
+      jobTitle: m ? m[2] : '',
+      metaAuthorHtml: esc(raw),
+      ogAuthor: raw,
+      bylineHtml: esc(raw)
+    };
+  }
 
   /* '2026.12.07' → '2026-12-07' (ISO 8601 date) */
   function dateISO(post) {
@@ -432,6 +458,7 @@
     var next    = neighbor(post, posts, 1);
     var related = relatedPosts(post, posts, 3);
     var cta     = CTA[cat] || CTA['기타'];
+    var who     = authorInfo(post);
 
     var ldArticle = safeJson({
       '@context': 'https://schema.org',
@@ -444,8 +471,8 @@
       'dateModified': iso,
       'author': {
         '@type': 'Person',
-        'name': AUTHOR_NAME,
-        'jobTitle': AUTHOR_ROLE,
+        'name': who.name,
+        'jobTitle': who.jobTitle,
         'worksFor': { '@type': 'Organization', 'name': SITE_NAME }
       },
       'publisher': {
@@ -495,7 +522,7 @@
   <!-- SEO -->
   <meta name="description" content="${esc(desc)}"/>
   <meta name="keywords" content="${esc(cat)}, ${SITE_KEYWORDS}"/>
-  <meta name="author" content="${AUTHOR_NAME} ${AUTHOR_ROLE}, ${SITE_NAME}"/>
+  <meta name="author" content="${who.metaAuthorHtml}, ${SITE_NAME}"/>
   <meta name="robots" content="index, follow, max-image-preview:large"/>
   <link rel="canonical" href="${esc(url)}"/>
   <!-- Open Graph -->
@@ -508,7 +535,7 @@
   <meta property="og:site_name" content="${SITE_NAME}"/>
   <meta property="article:published_time" content="${iso}"/>
   <meta property="article:section" content="${esc(cat)}"/>
-  <meta property="article:author" content="${AUTHOR_NAME}"/>
+  <meta property="article:author" content="${esc(who.ogAuthor)}"/>
   <meta name="twitter:card" content="summary_large_image"/>
   <meta name="twitter:title" content="${esc(title)}"/>
   <meta name="twitter:description" content="${esc(desc)}"/>
@@ -549,7 +576,7 @@ ${ldCrumb}
     <article class="post-view-wrap">
       <div class="pv-cat">${esc(cat)}</div>
       <h1 class="pv-title">${esc(title)}</h1>
-      <div class="pv-meta">${SITE_NAME} · ${esc(dateTxt)}</div>
+      <div class="pv-meta">${who.bylineHtml} · ${esc(dateTxt)}</div>
 
       <div class="pv-body">
 ${body}
