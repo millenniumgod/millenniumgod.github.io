@@ -12,6 +12,7 @@
   'use strict';
 
   var SITE        = 'https://laborcnl.com';
+  var GA_MEASUREMENT_ID = 'G-VKT1VQYK1P';   /* GA4 측정 ID (analytics.google.com) */
   var SITE_NAME   = '노무법인 C&L';
   var AUTHOR_NAME = '이상호';
   var AUTHOR_ROLE = '공인노무사';
@@ -517,6 +518,14 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8"/>
+  <!-- Google tag (gtag.js) - GA4 -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', '${GA_MEASUREMENT_ID}');
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>${esc(title)} | 노무법인 C&amp;L</title>
   <!-- SEO -->
