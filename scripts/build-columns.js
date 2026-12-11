@@ -49,6 +49,18 @@ function main() {
   const sitemap = CB.buildSitemap(posts);
   if (!CHECK_ONLY) fs.writeFileSync(SITEMAP_PATH, sitemap, 'utf8');
 
+  // 3-1) 목록 페이지(column.html)의 정적 글 링크 갱신
+  const COLUMN_PAGE_PATH = path.join(ROOT, 'column.html');
+  let columnPageOk = false;
+  if (fs.existsSync(COLUMN_PAGE_PATH)) {
+    const src = fs.readFileSync(COLUMN_PAGE_PATH, 'utf8');
+    const patched = CB.patchColumnHtml(src, posts);
+    if (patched) {
+      if (!CHECK_ONLY && patched !== src) fs.writeFileSync(COLUMN_PAGE_PATH, patched, 'utf8');
+      columnPageOk = true;
+    }
+  }
+
   // 4) posts.json (filename 필드 포함)
   const postsJson = CB.buildPostsJson(posts);
   if (!CHECK_ONLY) fs.writeFileSync(POSTS_PATH, postsJson, 'utf8');
@@ -72,10 +84,19 @@ function main() {
   posts.forEach((p) => {
     if (sitemap.indexOf(CB.columnUrl(p)) === -1) problems.push(`sitemap missing ${CB.columnUrl(p)}`);
   });
+  if (!columnPageOk) problems.push('column.html: STATIC_POST_ROWS 마커를 찾지 못했습니다');
+  else {
+    const page = fs.readFileSync(COLUMN_PAGE_PATH, 'utf8');
+    posts.forEach((p) => {
+      const href = 'href="/' + CB.columnPath(p) + '"';
+      if (page.indexOf(href) === -1) problems.push(`column.html 링크 누락: ${href}`);
+    });
+  }
 
   console.log(`posts: ${posts.length}, pages: ${written.length}`);
   written.forEach((f) => console.log('  column/' + f));
   console.log(`sitemap urls: ${(sitemap.match(/<loc>/g) || []).length}`);
+  console.log(`column.html 정적 글 목록: ${columnPageOk ? 'OK' : 'FAIL'}`);
   console.log(problems.length ? 'PROBLEMS:\n' + problems.join('\n') : 'validation: OK');
   if (problems.length) process.exitCode = 1;
 }

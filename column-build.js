@@ -24,13 +24,14 @@
 
   /* 사이트맵에 항상 포함하는 고정 페이지 */
   var STATIC_PAGES = [
-    { loc: '/',              changefreq: 'monthly', priority: '1.0' },
-    { loc: '/about.html',    changefreq: 'yearly',  priority: '0.7' },
-    { loc: '/director.html', changefreq: 'yearly',  priority: '0.6' },
-    { loc: '/service.html',  changefreq: 'monthly', priority: '0.9' },
-    { loc: '/column.html',   changefreq: 'weekly',  priority: '0.8' },
-    { loc: '/clients.html',  changefreq: 'yearly',  priority: '0.5' },
-    { loc: '/contact.html',  changefreq: 'yearly',  priority: '0.7' }
+    { loc: '/',              changefreq: 'monthly', priority: '1.0', lastmod: '2026-12-11' },
+    { loc: '/about.html',    changefreq: 'yearly',  priority: '0.7', lastmod: '2026-12-11' },
+    { loc: '/director.html', changefreq: 'yearly',  priority: '0.6', lastmod: '2026-12-11' },
+    { loc: '/service.html',  changefreq: 'monthly', priority: '0.9', lastmod: '2026-12-11' },
+    /* 목록 페이지의 lastmod 는 가장 최근 글 날짜로 자동 계산한다 */
+    { loc: '/column.html',   changefreq: 'weekly',  priority: '0.8', lastmod: '' },
+    { loc: '/clients.html',  changefreq: 'yearly',  priority: '0.5', lastmod: '2026-12-11' },
+    { loc: '/contact.html',  changefreq: 'yearly',  priority: '0.7', lastmod: '2026-12-11' }
   ];
 
   /* 글 하단 관련 서비스 안내 (카테고리별) */
@@ -615,9 +616,13 @@ ${FOOTER.replace(/\n/g, '\n  ')}
 
   function buildSitemap(posts) {
     var lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'];
+    var newest = sortDesc(posts || [])[0];
     STATIC_PAGES.forEach(function (p) {
+      var lastmod = p.lastmod;
+      if (p.loc === '/column.html' && newest) lastmod = dateISO(newest);
       lines.push('  <url>');
       lines.push('    <loc>' + SITE + p.loc + '</loc>');
+      if (lastmod) lines.push('    <lastmod>' + lastmod + '</lastmod>');
       lines.push('    <changefreq>' + p.changefreq + '</changefreq>');
       lines.push('    <priority>' + p.priority + '</priority>');
       lines.push('  </url>');
@@ -638,8 +643,39 @@ ${FOOTER.replace(/\n/g, '\n  ')}
     return JSON.stringify(posts, null, 2);
   }
 
+  /* ────────── 목록 페이지(column.html) 정적 글 목록 ──────────
+     목록은 posts.json 을 fetch 해 JavaScript 로 그리는 구조라서, HTML 소스에는
+     글 링크가 하나도 없다. 그래서 검색엔진이 칼럼 주소를 발견하지 못한다.
+     tbody의 마커 구간에 전체 글 링크를 미리 넣어 두면 크롤러가 그대로 읽는다.
+     브라우저에서는 renderList() 가 같은 내용으로 덮어쓰므로 화면과 동작은 같다. */
+  var STATIC_ROWS_START = '<!-- STATIC_POST_ROWS:START -->';
+  var STATIC_ROWS_END   = '<!-- STATIC_POST_ROWS:END -->';
+
+  function buildStaticRows(posts) {
+    var list  = sortDesc(posts || []);
+    var total = list.length;
+    return list.map(function (p, i) {
+      return '<tr><td>' + (total - i) + '</td>'
+        + '<td><span class="post-cat-badge">' + esc(p.cat) + '</span>'
+        + '<a class="post-title-link" href="/' + columnPath(p) + '">' + esc(p.title) + '</a></td>'
+        + '<td>' + esc(p.author) + '</td>'
+        + '<td style="white-space:nowrap">' + esc(p.date) + '</td></tr>';
+    }).join('\n');
+  }
+
+  /* column.html 원본에서 마커 사이를 새 글 목록으로 교체. 마커가 없으면 null */
+  function patchColumnHtml(html, posts) {
+    var src = String(html || '');
+    var a = src.indexOf(STATIC_ROWS_START);
+    var b = src.indexOf(STATIC_ROWS_END);
+    if (a < 0 || b < a) return null;
+    return src.slice(0, a + STATIC_ROWS_START.length)
+      + '\n' + buildStaticRows(posts) + '\n'
+      + src.slice(b);
+  }
+
   /* 한 번의 커밋으로 올릴 파일 묶음 만들기 */
-  function buildPublishBundle(posts, removedFilename) {
+  function buildPublishBundle(posts, removedFilename, columnHtmlSource) {
     var list = posts || [];
     var files = {};
     files['posts.json'] = buildPostsJson(list);
@@ -647,6 +683,11 @@ ${FOOTER.replace(/\n/g, '\n  ')}
     list.forEach(function (p) {
       files[COLUMN_DIR + '/' + filenameFor(p)] = buildColumnHtml(p, list);
     });
+    /* 목록 페이지의 정적 글 링크도 같이 갱신 (원본을 못 받았거나 마커가 없으면 생략) */
+    if (columnHtmlSource) {
+      var patched = patchColumnHtml(columnHtmlSource, list);
+      if (patched) files['column.html'] = patched;
+    }
     var removals = [];
     if (removedFilename) removals.push(COLUMN_DIR + '/' + String(removedFilename).replace(/^\/+/, ''));
     return { files: files, removals: removals };
@@ -753,6 +794,8 @@ ${FOOTER.replace(/\n/g, '\n  ')}
     sortDesc: sortDesc,
     relatedPosts: relatedPosts,
     buildColumnHtml: buildColumnHtml,
+    buildStaticRows: buildStaticRows,
+    patchColumnHtml: patchColumnHtml,
     buildSitemap: buildSitemap,
     buildPostsJson: buildPostsJson,
     buildPublishBundle: buildPublishBundle,
