@@ -86,6 +86,8 @@
     .post-table thead th:nth-child(1) { width:60px; text-align:center; }
     .post-table thead th:nth-child(3) { width:120px; text-align:center; }
     .post-table thead th:nth-child(4) { width:100px; text-align:center; }
+    .post-table thead th:nth-child(5), .post-table tbody td:nth-child(5) { width:90px; text-align:center; }
+    .view-count { color:#0d1b2a; font-weight:600; font-variant-numeric:tabular-nums; }
     .post-table tbody tr { border-bottom:1px solid rgba(13,27,42,.06); transition:background .15s; }
     .post-table tbody tr:hover { background:#fafaf4; }
     .post-table tbody td { padding:14px 16px; font-size:14px; color:#6b7280; vertical-align:middle; }
@@ -210,7 +212,7 @@
       <table class="post-table">
         <thead>
           <tr>
-            <th>번호</th><th>제목</th><th>작성자</th><th>날짜</th>
+            <th>번호</th><th>제목</th><th>작성자</th><th>날짜</th><th id="viewsTh" style="display:none">조회</th>
           </tr>
         </thead>
         <tbody id="postList"><!-- STATIC_POST_ROWS:START -->
@@ -619,7 +621,7 @@
       document.getElementById('loginId').value = '';
       document.getElementById('loginPw').value = '';
       updateAuthUI();
-      renderList();
+      loadViewCounts(renderList);
       if (!getToken()) setTimeout(() => openModal('tokenModal'), 300);
     } else {
       errEl.textContent = '아이디 또는 비밀번호가 올바르지 않습니다.';
@@ -629,6 +631,8 @@
 
   function doLogout() {
     localStorage.removeItem('cnl_auth');
+    viewCounts = null;
+    viewCountsState = 'idle';
     updateAuthUI();
     renderList();
   }
@@ -752,17 +756,53 @@
     input.value = '';
   }
 
+  /* ── 조회수 (관리자 로그인 시에만) ──
+     일반 방문자 화면에는 숫자를 그리지 않는다. 관리자일 때만 카운터에 list 를 물어
+     목록 표에 '조회' 열을 덧붙인다. */
+  const VIEW_COUNTER_URL = 'https://script.google.com/macros/s/AKfycbxUhJqCquNVqTh7eCMJhUpr7qW9rINEYWtaQbamL4Ypby0epA2zE9yCLDQFbLTfaHpZPw/exec';
+  const VIEW_COUNTER_KEY = 'I11TpnpS2avoplfyYrEzXG4pVL4LmEWl';
+  let viewCounts = null;
+  let viewCountsState = 'idle';
+
+  function loadViewCounts(cb) {
+    if (!isAdmin()) { cb && cb(); return; }
+    if (viewCountsState === 'loading') { cb && cb(); return; }
+    viewCountsState = 'loading';
+    const cbName = '__cnlViewCb' + Date.now();
+    const s = document.createElement('script');
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+      if (s.parentNode) s.parentNode.removeChild(s);
+      viewCountsState = 'done';
+      cb && cb();
+    };
+    window[cbName] = function (data) {
+      if (data && data.ok && data.counts) viewCounts = data.counts;
+      done();
+    };
+    s.src = VIEW_COUNTER_URL + '?op=list&key=' + encodeURIComponent(VIEW_COUNTER_KEY)
+          + '&callback=' + cbName + '&t=' + Date.now();
+    s.onerror = done;
+    document.body.appendChild(s);
+    setTimeout(done, 8000);
+  }
+
   /* ── 목록 렌더링 ── */
   async function renderList() {
-    document.getElementById('postList').innerHTML = '<tr><td colspan="4" style="text-align:center;padding:48px;color:#9ca3af;font-size:14px">불러오는 중...</td></tr>';
+    const admin = isAdmin();
+    const colspan = admin ? 5 : 4;
+    document.getElementById('postList').innerHTML = '<tr><td colspan="' + colspan + '" style="text-align:center;padding:48px;color:#9ca3af;font-size:14px">불러오는 중...</td></tr>';
     const posts = (await getPosts()).sort((a,b)=>b.id-a.id);
     const total = posts.length;
     document.getElementById('postCount').textContent = total;
     const slice = posts.slice((page-1)*PER_PAGE, page*PER_PAGE);
     const tbody = document.getElementById('postList');
-    const admin = isAdmin();
+    document.getElementById('viewsTh').style.display = admin ? '' : 'none';
     if (!slice.length) {
-      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:48px;color:#9ca3af;font-size:14px">등록된 칼럼이 없습니다.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="' + colspan + '" style="text-align:center;padding:48px;color:#9ca3af;font-size:14px">등록된 칼럼이 없습니다.</td></tr>';
     } else {
       tbody.innerHTML = slice.map((p, i) => {
         const adminBtns = admin
@@ -770,12 +810,16 @@
             + '<button onclick="event.stopPropagation();editPostById(' + p.id + ')" style="background:#1a3f7a;color:#fff;border:none;font-size:10px;font-weight:700;padding:3px 8px;cursor:pointer">수정</button>'
             + '<button onclick="event.stopPropagation();deletePostById(' + p.id + ')" style="background:#c0392b;color:#fff;border:none;font-size:10px;font-weight:700;padding:3px 8px;cursor:pointer">삭제</button>'
             + '</span>' : '';
+        const viewCell = admin
+          ? '<td class="view-count">' + (viewCounts ? Number(viewCounts['post-' + p.id] || 0).toLocaleString('ko-KR') : '-') + '</td>'
+          : '';
         return '<tr>'
           + '<td>' + (total - (page-1)*PER_PAGE - i) + '</td>'
           + '<td><span class="post-cat-badge">' + ColumnBuild.esc(p.cat) + '</span>'
           + '<a class="post-title-link" href="/' + ColumnBuild.columnPath(p) + '">' + ColumnBuild.esc(p.title) + '</a>' + adminBtns + '</td>'
           + '<td>' + ColumnBuild.esc(p.author) + '</td>'
           + '<td style="white-space:nowrap">' + ColumnBuild.esc(p.date) + '</td>'
+          + viewCell
           + '</tr>';
       }).join('');
     }
@@ -927,7 +971,7 @@
   });
 
   updateAuthUI();
-  renderList();
+  if (isAdmin()) loadViewCounts(renderList); else renderList();
 
   const qid = new URLSearchParams(location.search).get('id');
   if (qid) showPost(Number(qid));

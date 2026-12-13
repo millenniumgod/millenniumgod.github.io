@@ -316,5 +316,24 @@
     </footer>
 
   <script src="/script.js"></script>
+
+  <!-- 조회수 집계 (화면에 표시하지 않음) -->
+  <script>
+  (function () {
+    var POST_ID = 'post-7';
+    var COUNTER = 'https://script.google.com/macros/s/AKfycbxUhJqCquNVqTh7eCMJhUpr7qW9rINEYWtaQbamL4Ypby0epA2zE9yCLDQFbLTfaHpZPw/exec';
+    try {
+      if (sessionStorage.getItem('cnl_view_' + POST_ID)) return;
+      sessionStorage.setItem('cnl_view_' + POST_ID, '1');
+    } catch (e) {}
+    var url = COUNTER + '?op=hit&id=' + encodeURIComponent(POST_ID) + '&t=' + Date.now();
+    try {
+      fetch(url, { mode: 'no-cors', keepalive: true, cache: 'no-store' });
+    } catch (e) {
+      var im = new Image();
+      im.src = url;
+    }
+  })();
+  </script>
 </body>
 </html>

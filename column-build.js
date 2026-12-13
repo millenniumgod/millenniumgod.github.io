@@ -13,6 +13,8 @@
 
   var SITE        = 'https://laborcnl.com';
   var GA_MEASUREMENT_ID = 'G-VKT1VQYK1P';   /* GA4 측정 ID (analytics.google.com) */
+  /* 조회수 카운터(Google Apps Script 웹 앱). 방문 시 op=hit 으로 +1, 관리자 화면만 op=list 로 읽는다. */
+  var VIEW_COUNTER_URL = 'https://script.google.com/macros/s/AKfycbxUhJqCquNVqTh7eCMJhUpr7qW9rINEYWtaQbamL4Ypby0epA2zE9yCLDQFbLTfaHpZPw/exec';
   var SITE_NAME   = '노무법인 C&L';
   var AUTHOR_NAME = '이상호';
   var AUTHOR_ROLE = '공인노무사';
@@ -259,6 +261,30 @@
       if (/^\/?(?:\.\/)?images\//.test(src)) return SITE + '/' + src.replace(/^\.?\//, '');
     }
     return OG_FALLBACK;
+  }
+
+  /* 조회수 집계 스크립트. 화면에는 어떤 숫자도 그리지 않고 방문만 카운터로 보낸다.
+     같은 탭 세션에서 새로고침해도 한 번만 집계한다(sessionStorage). */
+  function buildViewScript(post) {
+    var pid = 'post-' + String(post && post.id != null ? post.id : '');
+    return `  <!-- 조회수 집계 (화면에 표시하지 않음) -->
+  <script>
+  (function () {
+    var POST_ID = '${pid}';
+    var COUNTER = '${VIEW_COUNTER_URL}';
+    try {
+      if (sessionStorage.getItem('cnl_view_' + POST_ID)) return;
+      sessionStorage.setItem('cnl_view_' + POST_ID, '1');
+    } catch (e) {}
+    var url = COUNTER + '?op=hit&id=' + encodeURIComponent(POST_ID) + '&t=' + Date.now();
+    try {
+      fetch(url, { mode: 'no-cors', keepalive: true, cache: 'no-store' });
+    } catch (e) {
+      var im = new Image();
+      im.src = url;
+    }
+  })();
+  </script>`;
   }
 
   function sortDesc(posts) {
@@ -609,6 +635,8 @@ ${pnHtml}      </div>
 ${FOOTER.replace(/\n/g, '\n  ')}
 
   <script src="/script.js"></script>
+
+${buildViewScript(post)}
 </body>
 </html>
 `;
@@ -794,6 +822,8 @@ ${FOOTER.replace(/\n/g, '\n  ')}
     sortDesc: sortDesc,
     relatedPosts: relatedPosts,
     buildColumnHtml: buildColumnHtml,
+    buildViewScript: buildViewScript,
+    VIEW_COUNTER_URL: VIEW_COUNTER_URL,
     buildStaticRows: buildStaticRows,
     patchColumnHtml: patchColumnHtml,
     buildSitemap: buildSitemap,
