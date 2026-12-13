@@ -263,6 +263,76 @@
     return OG_FALLBACK;
   }
 
+  /* 글 공유 버튼과 출처 표기 안내 */
+  function buildShareBlock(post) {
+    var url   = columnUrl(post);
+    var title = String(post.title || '');
+    return '      <section class="article-share" aria-label="글 공유">\n'
+      + '        <div class="article-share-btns">\n'
+      + '          <button type="button" class="share-btn" id="cnlShareBtn" data-url="' + esc(url) + '" data-title="' + esc(title) + '">공유하기</button>\n'
+      + '          <button type="button" class="share-btn" id="cnlCopyBtn" data-url="' + esc(url) + '">링크 복사</button>\n'
+      + '        </div>\n'
+      + '        <p class="article-share-note" id="cnlShareNote" role="status" aria-live="polite"></p>\n'
+      + '      </section>\n'
+      + '      <p class="article-copyright">본 칼럼은 출처(노무법인 C&amp;L, https://laborcnl.com)를 명시하시면 자유롭게 퍼가거나 공유하실 수 있습니다.</p>\n\n';
+  }
+
+  function buildShareScript(post) {
+    var url   = columnUrl(post);
+    var title = String(post.title || '');
+    return `  <!-- 글 공유 -->
+  <script>
+  (function () {
+    var SHARE_URL = ${JSON.stringify(url)};
+    var SHARE_TITLE = ${JSON.stringify(title)};
+    var note = document.getElementById('cnlShareNote');
+    var copyBtn = document.getElementById('cnlCopyBtn');
+    var shareBtn = document.getElementById('cnlShareBtn');
+    var timer = null;
+    function say(msg) {
+      if (!note) return;
+      note.textContent = msg;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(function () { note.textContent = ''; }, 4000);
+    }
+    function legacyCopy(text) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      return ok;
+    }
+    function copy() {
+      function done(ok) {
+        say(ok ? '링크가 복사되었습니다.' : '링크를 복사하지 못했습니다. 주소창의 주소를 복사해 주세요.');
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(SHARE_URL).then(function () { done(true); }, function () { done(legacyCopy(SHARE_URL)); });
+      } else {
+        done(legacyCopy(SHARE_URL));
+      }
+    }
+    if (copyBtn) copyBtn.addEventListener('click', copy);
+    if (shareBtn) shareBtn.addEventListener('click', function () {
+      if (navigator.share) {
+        navigator.share({ title: SHARE_TITLE, text: '노무법인 C&L 칼럼: ' + SHARE_TITLE, url: SHARE_URL }).catch(function (err) {
+          if (err && err.name === 'AbortError') return;
+          copy();
+        });
+      } else {
+        copy();
+      }
+    });
+  })();
+  </script>`;
+  }
+
   /* 조회수 집계 스크립트. 화면에는 어떤 숫자도 그리지 않고 방문만 카운터로 보낸다.
      같은 탭 세션에서 새로고침해도 한 번만 집계한다(sessionStorage). */
   function buildViewScript(post) {
@@ -448,6 +518,13 @@
     .article-cta p { font-size:14px; line-height:1.8; color:#6b7280; margin:0 0 14px; }
     .article-cta a { display:inline-block; font-size:13px; font-weight:600; color:#0d1b2a; text-decoration:none; border-bottom:1px solid #c9a84c; margin-right:18px; padding-bottom:2px; }
     .article-cta a:hover { color:#c9a84c; }
+    .article-share { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:0 0 12px; }
+    .article-share-btns { display:flex; gap:8px; }
+    .share-btn { font-size:12px; font-weight:600; color:#374151; background:#fff; border:1px solid rgba(13,27,42,.18); padding:8px 16px; cursor:pointer; transition:color .15s,border-color .15s; }
+    .share-btn:hover { color:#0d1b2a; border-color:#0d1b2a; }
+    .share-btn:active { background:#f5f0e8; }
+    .article-share-note { font-size:12px; color:#6b7280; margin:0; }
+    .article-copyright { font-size:12px; line-height:1.8; color:#9ca3af; margin:0 0 32px; padding-bottom:24px; border-bottom:1px solid rgba(13,27,42,.08); }
     .article-related { margin:0 0 36px; }
     .article-related h2 { font-size:12px; font-weight:700; letter-spacing:.12em; color:#9ca3af; text-transform:uppercase; margin:0 0 12px; }
     .article-related ul { list-style:none; margin:0; padding:0; }
@@ -487,6 +564,7 @@
     var related = relatedPosts(post, posts, 3);
     var cta     = CTA[cat] || CTA['기타'];
     var who     = authorInfo(post);
+    var shareHtml = buildShareBlock(post);
 
     var ldArticle = safeJson({
       '@context': 'https://schema.org',
@@ -624,7 +702,7 @@ ${body}
         <a href="/service.html">서비스 안내 보기 →</a><a href="/contact.html">상담 문의하기 →</a>
       </section>
 
-${relatedHtml}      <div class="article-nav">
+${shareHtml}${relatedHtml}      <div class="article-nav">
         <a class="pv-back" href="/column.html">← 목록으로</a>
 ${pnHtml}      </div>
     </article>
@@ -635,6 +713,8 @@ ${pnHtml}      </div>
 ${FOOTER.replace(/\n/g, '\n  ')}
 
   <script src="/script.js"></script>
+
+${buildShareScript(post)}
 
 ${buildViewScript(post)}
 </body>
@@ -822,6 +902,8 @@ ${buildViewScript(post)}
     sortDesc: sortDesc,
     relatedPosts: relatedPosts,
     buildColumnHtml: buildColumnHtml,
+    buildShareBlock: buildShareBlock,
+    buildShareScript: buildShareScript,
     buildViewScript: buildViewScript,
     VIEW_COUNTER_URL: VIEW_COUNTER_URL,
     buildStaticRows: buildStaticRows,

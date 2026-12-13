@@ -104,6 +104,13 @@
     .pv-meta { font-size:13px; color:#9ca3af; margin-bottom:32px; padding-bottom:24px; border-bottom:1px solid rgba(13,27,42,.08); }
     .pv-body { font-size:15px; line-height:2; color:#374151; margin-bottom:40px; }
     .pv-body img { max-width:100%; height:auto; }
+    .article-share { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:0 0 12px; }
+    .article-share-btns { display:flex; gap:8px; }
+    .share-btn { font-size:12px; font-weight:600; color:#374151; background:#fff; border:1px solid rgba(13,27,42,.18); padding:8px 16px; cursor:pointer; transition:color .15s,border-color .15s; }
+    .share-btn:hover { color:#0d1b2a; border-color:#0d1b2a; }
+    .share-btn:active { background:#f5f0e8; }
+    .article-share-note { font-size:12px; color:#6b7280; margin:0; }
+    .article-copyright { font-size:12px; line-height:1.8; color:#9ca3af; margin:0 0 32px; padding-bottom:24px; border-bottom:1px solid rgba(13,27,42,.08); }
     .pv-back { display:inline-block; font-size:13px; color:#6b7280; cursor:pointer; border-bottom:1px solid #9ca3af; padding-bottom:2px; }
     .pv-back:hover { color:#0d1b2a; border-color:#0d1b2a; }
 
@@ -261,6 +268,14 @@
         <div class="pv-title" id="pvTitle"></div>
         <div class="pv-meta" id="pvMeta"></div>
         <div class="pv-body" id="pvBody"></div>
+        <section class="article-share" id="pvShareBlock" style="display:none" aria-label="글 공유">
+          <div class="article-share-btns">
+            <button type="button" class="share-btn" onclick="sharePostView()">공유하기</button>
+            <button type="button" class="share-btn" onclick="copyPostViewLink()">링크 복사</button>
+          </div>
+          <p class="article-share-note" id="pvShareNote" role="status" aria-live="polite"></p>
+        </section>
+        <p class="article-copyright">본 칼럼은 출처(노무법인 C&amp;L, https://laborcnl.com)를 명시하시면 자유롭게 퍼가거나 공유하실 수 있습니다.</p>
         <div style="display:flex;align-items:center;justify-content:space-between;margin-top:32px;padding-top:20px;border-top:1px solid rgba(13,27,42,.08)">
           <span class="pv-back" onclick="showList()">← 목록으로</span>
           <div id="pvAdminBtns" style="display:none;gap:10px;display:none">
@@ -832,6 +847,52 @@
   function goPage(p) { page=p; renderList(); window.scrollTo(0,300); }
 
   let currentPostId = null;
+  let currentPostShare = { url:'', title:'' };
+  let shareNoteTimer = null;
+
+  function sayShareNote(msg) {
+    const note = document.getElementById('pvShareNote');
+    if (!note) return;
+    note.textContent = msg;
+    if (shareNoteTimer) clearTimeout(shareNoteTimer);
+    shareNoteTimer = setTimeout(() => { note.textContent = ''; }, 4000);
+  }
+  function legacyCopyText(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+  function copyShareUrl() {
+    const url = currentPostShare.url;
+    if (!url) return;
+    const done = (ok) => sayShareNote(ok ? '링크가 복사되었습니다.' : '링크를 복사하지 못했습니다. 주소창의 주소를 복사해 주세요.');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => done(true), () => done(legacyCopyText(url)));
+    } else {
+      done(legacyCopyText(url));
+    }
+  }
+  function copyPostViewLink() { copyShareUrl(); }
+  function sharePostView() {
+    const { url, title } = currentPostShare;
+    if (!url) return;
+    if (navigator.share) {
+      navigator.share({ title, text: '노무법인 C&L 칼럼: ' + title, url }).catch((err) => {
+        if (err && err.name === 'AbortError') return;
+        copyShareUrl();
+      });
+    } else {
+      copyShareUrl();
+    }
+  }
 
   async function showPost(id) {
     const posts = await getPosts();
@@ -842,6 +903,8 @@
     document.getElementById('pvTitle').textContent = p.title;
     document.getElementById('pvMeta').textContent  = `${p.author} · ${p.date}`;
     document.getElementById('pvBody').innerHTML    = p.body;
+    currentPostShare = { url: 'https://laborcnl.com/' + ColumnBuild.columnPath(p), title: p.title };
+    document.getElementById('pvShareBlock').style.display = '';
     const adminBtns = document.getElementById('pvAdminBtns');
     adminBtns.style.display = isAdmin() ? 'flex' : 'none';
     document.getElementById('listView').style.display = 'none';
@@ -851,6 +914,7 @@
   function showList() {
     document.getElementById('postView').style.display = 'none';
     document.getElementById('listView').style.display = '';
+    document.getElementById('pvShareBlock').style.display = 'none';
     currentPostId = null;
   }
 

@@ -121,6 +121,13 @@
     .article-cta p { font-size:14px; line-height:1.8; color:#6b7280; margin:0 0 14px; }
     .article-cta a { display:inline-block; font-size:13px; font-weight:600; color:#0d1b2a; text-decoration:none; border-bottom:1px solid #c9a84c; margin-right:18px; padding-bottom:2px; }
     .article-cta a:hover { color:#c9a84c; }
+    .article-share { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:0 0 12px; }
+    .article-share-btns { display:flex; gap:8px; }
+    .share-btn { font-size:12px; font-weight:600; color:#374151; background:#fff; border:1px solid rgba(13,27,42,.18); padding:8px 16px; cursor:pointer; transition:color .15s,border-color .15s; }
+    .share-btn:hover { color:#0d1b2a; border-color:#0d1b2a; }
+    .share-btn:active { background:#f5f0e8; }
+    .article-share-note { font-size:12px; color:#6b7280; margin:0; }
+    .article-copyright { font-size:12px; line-height:1.8; color:#9ca3af; margin:0 0 32px; padding-bottom:24px; border-bottom:1px solid rgba(13,27,42,.08); }
     .article-related { margin:0 0 36px; }
     .article-related h2 { font-size:12px; font-weight:700; letter-spacing:.12em; color:#9ca3af; text-transform:uppercase; margin:0 0 12px; }
     .article-related ul { list-style:none; margin:0; padding:0; }
@@ -200,6 +207,15 @@
         <p>구제신청서 작성부터 심문회의 대응까지, 노동위원회 절차 전반을 함께 준비합니다.</p>
         <a href="/service.html">서비스 안내 보기 →</a><a href="/contact.html">상담 문의하기 →</a>
       </section>
+
+      <section class="article-share" aria-label="글 공유">
+        <div class="article-share-btns">
+          <button type="button" class="share-btn" id="cnlShareBtn" data-url="https://laborcnl.com/column/post-3.html" data-title="2026년 부당해고 구제신청, 핵심 쟁점 정리">공유하기</button>
+          <button type="button" class="share-btn" id="cnlCopyBtn" data-url="https://laborcnl.com/column/post-3.html">링크 복사</button>
+        </div>
+        <p class="article-share-note" id="cnlShareNote" role="status" aria-live="polite"></p>
+      </section>
+      <p class="article-copyright">본 칼럼은 출처(노무법인 C&amp;L, https://laborcnl.com)를 명시하시면 자유롭게 퍼가거나 공유하실 수 있습니다.</p>
 
       <section class="article-related">
         <h2>같은 주제의 칼럼</h2>
@@ -316,6 +332,58 @@
     </footer>
 
   <script src="/script.js"></script>
+
+  <!-- 글 공유 -->
+  <script>
+  (function () {
+    var SHARE_URL = "https://laborcnl.com/column/post-3.html";
+    var SHARE_TITLE = "2026년 부당해고 구제신청, 핵심 쟁점 정리";
+    var note = document.getElementById('cnlShareNote');
+    var copyBtn = document.getElementById('cnlCopyBtn');
+    var shareBtn = document.getElementById('cnlShareBtn');
+    var timer = null;
+    function say(msg) {
+      if (!note) return;
+      note.textContent = msg;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(function () { note.textContent = ''; }, 4000);
+    }
+    function legacyCopy(text) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      return ok;
+    }
+    function copy() {
+      function done(ok) {
+        say(ok ? '링크가 복사되었습니다.' : '링크를 복사하지 못했습니다. 주소창의 주소를 복사해 주세요.');
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(SHARE_URL).then(function () { done(true); }, function () { done(legacyCopy(SHARE_URL)); });
+      } else {
+        done(legacyCopy(SHARE_URL));
+      }
+    }
+    if (copyBtn) copyBtn.addEventListener('click', copy);
+    if (shareBtn) shareBtn.addEventListener('click', function () {
+      if (navigator.share) {
+        navigator.share({ title: SHARE_TITLE, text: '노무법인 C&L 칼럼: ' + SHARE_TITLE, url: SHARE_URL }).catch(function (err) {
+          if (err && err.name === 'AbortError') return;
+          copy();
+        });
+      } else {
+        copy();
+      }
+    });
+  })();
+  </script>
 
   <!-- 조회수 집계 (화면에 표시하지 않음) -->
   <script>
