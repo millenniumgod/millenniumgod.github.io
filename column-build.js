@@ -20,6 +20,9 @@
   var AUTHOR_ROLE = '공인노무사';
   /* posts.json의 author가 이 값이면 사이트 기본 작성자(이상호 공인노무사)로 표시 */
   var ADMIN_AUTHORS = ['관리자', 'admin', 'Admin', 'ADMIN', 'administrator'];
+  /* 목록 화면(column.html)의 작성자 열은 글별 author와 무관하게 항상 이 이름으로 표시한다.
+     (상세 페이지 /column/post-{n}.html 의 작성자 표기와 본문은 글별 author를 그대로 쓴다.) */
+  var LIST_AUTHOR  = '관리자';
   var OG_FALLBACK = SITE + '/og-thumbnail.png';
   var COLUMN_DIR  = 'column';
   var SITEMAP_FILE = 'sitemap.xml';
@@ -845,7 +848,7 @@ ${buildViewScript(post)}
       return '<tr><td>' + (total - i) + '</td>'
         + '<td><span class="post-cat-badge">' + esc(p.cat) + '</span>'
         + '<a class="post-title-link" href="/' + columnPath(p) + '">' + esc(p.title) + '</a></td>'
-        + '<td>' + esc(p.author) + '</td>'
+        + '<td>' + esc(LIST_AUTHOR) + '</td>'
         + '<td style="white-space:nowrap">' + esc(p.date) + '</td></tr>';
     }).join('\n');
   }
