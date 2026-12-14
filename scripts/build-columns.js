@@ -15,6 +15,7 @@ const ROOT = path.resolve(__dirname, '..');
 const POSTS_PATH = path.join(ROOT, 'posts.json');
 const COLUMN_DIR = path.join(ROOT, 'column');
 const SITEMAP_PATH = path.join(ROOT, 'sitemap.xml');
+const RSS_PATH = path.join(ROOT, 'rss.xml');
 const CHECK_ONLY = process.argv.includes('--check');
 
 function readJson(p) {
@@ -48,6 +49,10 @@ function main() {
   // 3) 사이트맵
   const sitemap = CB.buildSitemap(posts);
   if (!CHECK_ONLY) fs.writeFileSync(SITEMAP_PATH, sitemap, 'utf8');
+
+  // 3-0) RSS 2.0 피드 (전체 칼럼)
+  const rss = CB.buildRss(posts);
+  if (!CHECK_ONLY) fs.writeFileSync(RSS_PATH, rss, 'utf8');
 
   // 3-1) 목록 페이지(column.html)의 정적 글 링크 갱신
   const COLUMN_PAGE_PATH = path.join(ROOT, 'column.html');
@@ -84,6 +89,10 @@ function main() {
   posts.forEach((p) => {
     if (sitemap.indexOf(CB.columnUrl(p)) === -1) problems.push(`sitemap missing ${CB.columnUrl(p)}`);
   });
+  posts.forEach((p) => {
+    if (rss.indexOf('<link>' + CB.columnUrl(p) + '</link>') === -1) problems.push(`rss missing ${CB.columnUrl(p)}`);
+  });
+  if ((rss.match(/<item>/g) || []).length !== posts.length) problems.push('rss item count mismatch');
   if (!columnPageOk) problems.push('column.html: STATIC_POST_ROWS 마커를 찾지 못했습니다');
   else {
     const page = fs.readFileSync(COLUMN_PAGE_PATH, 'utf8');
@@ -96,6 +105,7 @@ function main() {
   console.log(`posts: ${posts.length}, pages: ${written.length}`);
   written.forEach((f) => console.log('  column/' + f));
   console.log(`sitemap urls: ${(sitemap.match(/<loc>/g) || []).length}`);
+  console.log(`rss items: ${(rss.match(/<item>/g) || []).length}`);
   console.log(`column.html 정적 글 목록: ${columnPageOk ? 'OK' : 'FAIL'}`);
   console.log(problems.length ? 'PROBLEMS:\n' + problems.join('\n') : 'validation: OK');
   if (problems.length) process.exitCode = 1;

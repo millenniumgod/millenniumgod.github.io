@@ -23,6 +23,9 @@
   var OG_FALLBACK = SITE + '/og-thumbnail.png';
   var COLUMN_DIR  = 'column';
   var SITEMAP_FILE = 'sitemap.xml';
+  var RSS_FILE    = 'rss.xml';
+  var RSS_TITLE   = '노무법인 C&L 노무 칼럼';
+  var RSS_DESC    = '공인노무사가 직접 쓰는 기업 인사노무·노동법 실무 칼럼';
 
   /* 사이트맵에 항상 포함하는 고정 페이지 */
   var STATIC_PAGES = [
@@ -639,6 +642,7 @@
   <meta name="author" content="${who.metaAuthorHtml}, ${SITE_NAME}"/>
   <meta name="robots" content="index, follow, max-image-preview:large"/>
   <link rel="canonical" href="${esc(url)}"/>
+  <link rel="alternate" type="application/rss+xml" title="${xmlText(RSS_TITLE)}" href="${SITE}/${RSS_FILE}"/>
   <!-- Open Graph -->
   <meta property="og:type" content="article"/>
   <meta property="og:title" content="${esc(title)}"/>
@@ -751,6 +755,81 @@ ${buildViewScript(post)}
     return JSON.stringify(posts, null, 2);
   }
 
+  /* ─────────────────────── RSS 2.0 피드 ───────────────────────
+     네이버·구글 등 검색엔진이 새 글을 빨리 발견하도록 전체 칼럼을 담은 피드를 만든다.
+     글을 저장할 때마다 buildPublishBundle 이 같은 커밋에 rss.xml 을 다시 쓴다. */
+  var RSS_DAYS   = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var RSS_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  function xmlText(s) {
+    return String(s == null ? '' : s)
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+  }
+
+  function pad2(n) { return ('0' + n).slice(-2); }
+
+  /* 글 날짜 → RFC 822 형식 (예: "Mon, 14 Dec 2026 09:00:00 +0900") */
+  function rfc822(post) {
+    var iso = dateISO(post);
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    if (!m) return '';
+    var y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    var wd = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+    return RSS_DAYS[wd] + ', ' + pad2(d) + ' ' + RSS_MONTHS[mo - 1] + ' ' + y
+      + ' 09:00:00 +0900';
+  }
+
+  /* 피드 본문 요약: 200~300자 */
+  function rssDescription(body, title) {
+    var text = cleanLead(plainText(body), title);
+    var MIN = 200, MAX = 300;
+    var sentences = splitSentences(text);
+    var out = '';
+    for (var i = 0; i < sentences.length; i++) {
+      var s = sentences[i];
+      if (!s) continue;
+      var cand = out ? out + ' ' + s : s;
+      if (cand.length > MAX) break;
+      out = cand;
+    }
+    if (!out || out.length < MIN) out = truncate(text, MAX);
+    return out.replace(/\s{2,}/g, ' ').trim();
+  }
+
+  function buildRss(posts) {
+    var list = sortDesc(posts || []);
+    var newest = list[0];
+    var lines = ['<?xml version="1.0" encoding="UTF-8"?>',
+      '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
+      '  <channel>',
+      '    <title>' + xmlText(RSS_TITLE) + '</title>',
+      '    <link>' + SITE + '/column.html</link>',
+      '    <description>' + xmlText(RSS_DESC) + '</description>',
+      '    <language>ko</language>'];
+    if (newest) lines.push('    <lastBuildDate>' + rfc822(newest) + '</lastBuildDate>');
+    lines.push('    <generator>column-build.js</generator>');
+    lines.push('    <atom:link href="' + SITE + '/' + RSS_FILE + '" rel="self" type="application/rss+xml"/>');
+    list.forEach(function (p) {
+      var url = columnUrl(p);
+      lines.push('    <item>');
+      lines.push('      <title>' + xmlText(p.title) + '</title>');
+      lines.push('      <link>' + xmlText(url) + '</link>');
+      lines.push('      <guid isPermaLink="true">' + xmlText(url) + '</guid>');
+      lines.push('      <pubDate>' + rfc822(p) + '</pubDate>');
+      if (p.cat) lines.push('      <category>' + xmlText(p.cat) + '</category>');
+      lines.push('      <description>' + xmlText(rssDescription(p.body, p.title)) + '</description>');
+      lines.push('    </item>');
+    });
+    lines.push('  </channel>');
+    lines.push('</rss>');
+    return lines.join('\n') + '\n';
+  }
+
   /* ────────── 목록 페이지(column.html) 정적 글 목록 ──────────
      목록은 posts.json 을 fetch 해 JavaScript 로 그리는 구조라서, HTML 소스에는
      글 링크가 하나도 없다. 그래서 검색엔진이 칼럼 주소를 발견하지 못한다.
@@ -788,6 +867,7 @@ ${buildViewScript(post)}
     var files = {};
     files['posts.json'] = buildPostsJson(list);
     files[SITEMAP_FILE] = buildSitemap(list);
+    files[RSS_FILE] = buildRss(list);
     list.forEach(function (p) {
       files[COLUMN_DIR + '/' + filenameFor(p)] = buildColumnHtml(p, list);
     });
@@ -888,6 +968,8 @@ ${buildViewScript(post)}
     SITE_NAME: SITE_NAME,
     COLUMN_DIR: COLUMN_DIR,
     SITEMAP_FILE: SITEMAP_FILE,
+    RSS_FILE: RSS_FILE,
+    RSS_TITLE: RSS_TITLE,
     STATIC_PAGES: STATIC_PAGES,
     esc: esc,
     plainText: plainText,
@@ -909,6 +991,9 @@ ${buildViewScript(post)}
     buildStaticRows: buildStaticRows,
     patchColumnHtml: patchColumnHtml,
     buildSitemap: buildSitemap,
+    buildRss: buildRss,
+    rfc822: rfc822,
+    rssDescription: rssDescription,
     buildPostsJson: buildPostsJson,
     buildPublishBundle: buildPublishBundle,
     publishCommit: publishCommit

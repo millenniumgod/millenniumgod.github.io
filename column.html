@@ -17,6 +17,7 @@
   <meta name="keywords" content="노무법인, 공인노무사, 부당해고, 노동위원회, 산재, 중대재해처벌법, HR컨설팅, 서울노무사, 송파노무사"/>
   <meta name="robots" content="index, follow"/>
   <link rel="canonical" href="https://laborcnl.com/column.html"/>
+  <link rel="alternate" type="application/rss+xml" title="노무법인 C&L 노무 칼럼" href="https://laborcnl.com/rss.xml"/>
   <!-- Open Graph -->
   <meta property="og:type" content="website"/>
   <meta property="og:title" content="노무 칼럼 | 노무법인 C&L"/>
@@ -577,7 +578,7 @@
   }
 
   /* ── GitHub: 저장 ──
-     posts.json + 정적 HTML 19개 + sitemap.xml 을 한 번의 커밋으로 반영 */
+     posts.json + 정적 HTML 19개 + sitemap.xml + rss.xml 을 한 번의 커밋으로 반영 */
   function setSaveStatus(text, color) {
     const el = document.getElementById('saveStatusMsg');
     if (!el) return;
@@ -1008,7 +1009,7 @@
     await renderList();
     if (editId && currentPostId === editId) await showPost(editId);
 
-    // posts.json + 정적 페이지 + sitemap.xml 을 한 커밋으로 저장
+    // posts.json + 정적 페이지 + sitemap.xml + rss.xml 을 한 커밋으로 저장
     setSaveStatus('⏳ 정적 페이지 생성 중...');
     submitBtn.disabled = true;
     submitBtn.textContent = '저장 중...';
@@ -1018,7 +1019,7 @@
     submitBtn.disabled = false;
 
     if (ok) {
-      setSaveStatus('✅ 저장 완료! 정적 페이지·사이트맵까지 갱신했습니다. (약 1분 뒤 사이트에 반영)', '#1a7a3a');
+      setSaveStatus('✅ 저장 완료! 정적 페이지·사이트맵·RSS까지 갱신했습니다. (약 1분 뒤 사이트에 반영)', '#1a7a3a');
       setTimeout(() => document.getElementById('saveStatusMsg').style.display = 'none', 6000);
     } else {
       setSaveStatus('❌ 저장 실패. 새로고침 후 다시 시도해주세요.', '#c0392b');
